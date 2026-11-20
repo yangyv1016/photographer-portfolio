@@ -173,7 +173,7 @@ function renderPhotos() {
     const card = document.createElement('tr');
     card.className = 'admin-photo';
     card.dataset.id = photo.id;
-    card.innerHTML = '<td class="photo-selection"><input type="checkbox"></td><td class="admin-photo-image"><button type="button" data-action="preview"><img loading="lazy"></button></td><td class="photo-details"><h3 class="photo-title"></h3><p class="photo-alt"></p><span class="photo-badge"></span><span class="wall-hidden-badge"></span></td><td class="photo-series"></td><td class="photo-position"></td><td class="photo-actions"><button type="button" data-action="download">下载原图</button><button type="button" data-action="edit">编辑</button><button type="button" data-action="previous">移前</button><button type="button" data-action="next">移后</button><button type="button" data-action="delete">删除</button></td>';
+    card.innerHTML = '<td class="photo-selection"><input type="checkbox"></td><td class="admin-photo-image"><button type="button" data-action="preview"><img loading="lazy"></button></td><td class="photo-details"><h3 class="photo-title"></h3><p class="photo-alt"></p><span class="photo-badge"></span><span class="wall-hidden-badge"></span></td><td class="photo-series"></td><td class="photo-position"></td><td class="photo-actions"><button type="button" data-action="download">下载原图</button><button type="button" data-action="edit">编辑</button><button type="button" data-action="first">置顶</button><button type="button" data-action="previous">移前</button><button type="button" data-action="next">移后</button><button type="button" data-action="last">置底</button><button type="button" data-action="delete">删除</button></td>';
     const checkbox = card.querySelector('input');
     checkbox.disabled = busy;
     checkbox.setAttribute('aria-label', `选择照片 ${photo.title}`);
@@ -197,8 +197,8 @@ function renderPhotos() {
     card.querySelector('.photo-series').textContent = seriesNames.get(photo.series);
     card.querySelector('.photo-position').textContent = index === 0 ? '封面 / 01' : String(index + 1).padStart(2, '0');
     card.querySelectorAll('button').forEach(button => { button.disabled = busy; });
-    card.querySelector('[data-action="previous"]').disabled = busy || index === 0;
-    card.querySelector('[data-action="next"]').disabled = busy || index === seriesPhotos.length - 1;
+    card.querySelectorAll('[data-action="first"], [data-action="previous"]').forEach(button => { button.disabled = busy || index === 0; });
+    card.querySelectorAll('[data-action="next"], [data-action="last"]').forEach(button => { button.disabled = busy || index === seriesPhotos.length - 1; });
     grid.append(card);
   });
   renderSelection();
@@ -572,7 +572,7 @@ document.querySelector('#upload-form').addEventListener('submit', async event =>
 
 grid.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
-  if (!button || busy) return;
+  if (!button || button.disabled || busy) return;
   const id = button.closest('.admin-photo').dataset.id;
   const photo = photos.find(item => item.id === id);
   selectedPhoto = photo;
@@ -612,8 +612,9 @@ grid.addEventListener('click', async event => {
   }
   const seriesPhotos = photos.filter(item => item.series === photo.series);
   const index = seriesPhotos.findIndex(item => item.id === id);
-  const destination = index + (button.dataset.action === 'previous' ? -1 : 1);
-  [seriesPhotos[index], seriesPhotos[destination]] = [seriesPhotos[destination], seriesPhotos[index]];
+  const destination = { first: 0, previous: index - 1, next: index + 1, last: seriesPhotos.length - 1 }[button.dataset.action];
+  seriesPhotos.splice(index, 1);
+  seriesPhotos.splice(destination, 0, photo);
   setBusy(true);
   try {
     await requestJson('/api/admin/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series: photo.series, ids: seriesPhotos.map(item => item.id) }) });

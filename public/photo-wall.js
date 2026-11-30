@@ -25,12 +25,60 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
   let lanes = [];
   let previousTime = 0;
   let frame = 0;
+  let layoutTimer;
+  let scrolling = false;
+
+  function updateWallLayout() {
+    scrolling = lanes.length > 0 && lanes.every(state => {
+      const gap = Number.parseFloat(getComputedStyle(state.group).columnGap);
+      const width = state.originals.reduce((total, button) => total + button.getBoundingClientRect().width, 0) + gap * (state.originals.length - 1);
+      return state.originals.length > 1 && width > state.lane.clientWidth;
+    });
+    wall.classList.toggle('is-static', !scrolling);
+    toggle.hidden = !scrolling;
+    edges.forEach(edge => { edge.hidden = !scrolling; });
+    if (!scrolling) {
+      navigationDirection = 0;
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    for (const [row, state] of lanes.entries()) {
+      if (state.duplicate) {
+        state.duplicate.querySelectorAll('img:not(.progressive-original)').forEach(cancelProgressiveImage);
+        state.duplicate.remove();
+        state.duplicate = null;
+      }
+      state.position = 0;
+      state.lane.scrollLeft = 0;
+      state.track.style.transform = '';
+      state.viewportWidth = state.lane.clientWidth;
+      state.lane.setAttribute('aria-label', `照片墙第 ${row + 1} 行${scrolling ? '，可横向滚动' : ''}`);
+      if (scrolling) {
+        const duplicate = state.group.cloneNode(true);
+        duplicate.setAttribute('aria-hidden', 'true');
+        duplicate.querySelectorAll('.progressive-original').forEach(image => image.remove());
+        duplicate.querySelectorAll('button').forEach(button => { button.tabIndex = -1; });
+        state.track.append(duplicate);
+        state.duplicate = duplicate;
+        state.width = state.group.getBoundingClientRect().width;
+      } else state.width = 0;
+      state.track.querySelectorAll('img:not(.progressive-original)').forEach(image => {
+        const photo = photos[Number(image.closest('[data-index]').dataset.index)];
+        if (!mountedImages.has(image)) {
+          setProgressiveImage(image, photo.src, photo.thumbnailSrc);
+          mountedImages.add(image);
+        }
+      });
+    }
+    if (scrolling && visible && !frame) { previousTime = 0; frame = requestAnimationFrame(animate); }
+  }
 
   function renderWall() {
     viewport.replaceChildren();
     lanes = [];
     toggle.disabled = !photos.length;
-    edges.forEach(edge => { edge.hidden = !photos.length; });
+    toggle.hidden = true;
+    edges.forEach(edge => { edge.hidden = true; });
     if (!photos.length) {
       const empty = document.createElement('p');
       empty.className = 'wall-empty';
@@ -42,7 +90,6 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
     for (let row = 0; row < rows; row++) {
       const lane = document.createElement('div');
       lane.className = 'wall-lane';
-      lane.setAttribute('aria-label', `照片墙第 ${row + 1} 行，可横向滚动`);
       const track = document.createElement('div');
       track.className = 'wall-track';
       const group = document.createElement('div');
@@ -72,51 +119,17 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
       lane.append(track);
       viewport.append(lane);
       const originals = [...group.children];
-      const state = { lane, group, track, position: 0, width: 0, viewportWidth: 0 };
-      let duplicate;
-      let ratioTimer;
-      function fillLane() {
-        let width = group.getBoundingClientRect().width;
-        while (width > 0 && width <= lane.clientWidth) {
-          originals.forEach(original => {
-            const copy = original.cloneNode(true);
-            copy.tabIndex = -1;
-            copy.setAttribute('aria-hidden', 'true');
-            group.append(copy);
-          });
-          width = group.getBoundingClientRect().width;
-        }
-        const replacement = group.cloneNode(true);
-        replacement.setAttribute('aria-hidden', 'true');
-        replacement.querySelectorAll('button').forEach(button => { button.tabIndex = -1; });
-        if (duplicate) {
-          duplicate.querySelectorAll('img:not(.progressive-original)').forEach(cancelProgressiveImage);
-          duplicate.replaceWith(replacement);
-        }
-        else track.append(replacement);
-        duplicate = replacement;
-        track.querySelectorAll('img:not(.progressive-original)').forEach(image => {
-          const photo = photos[Number(image.closest('[data-index]').dataset.index)];
-          if (!mountedImages.has(image)) {
-            setProgressiveImage(image, photo.src, photo.thumbnailSrc);
-            mountedImages.add(image);
-          }
-        });
-        state.width = width;
-        state.viewportWidth = lane.clientWidth;
-      }
+      const state = { lane, group, track, originals, duplicate: null, position: 0, width: 0, viewportWidth: 0 };
       group.querySelectorAll('img').forEach(image => {
         const updateRatio = () => {
           const index = image.closest('[data-index]').dataset.index;
           track.querySelectorAll(`[data-index="${index}"]`).forEach(button => button.style.setProperty('--ratio', image.naturalWidth / image.naturalHeight));
-          clearTimeout(ratioTimer);
-          ratioTimer = setTimeout(fillLane, 100);
+          clearTimeout(layoutTimer);
+          layoutTimer = setTimeout(updateWallLayout, 100);
         };
         image.addEventListener('load', updateRatio);
         if (image.complete && image.naturalHeight > 0) updateRatio();
       });
-      fillLane();
-      state.fill = fillLane;
       track.addEventListener('click', event => {
         const button = event.target.closest('[data-index]');
         if (button) openPhoto(photos, Number(button.dataset.index));
@@ -131,6 +144,7 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
       lane.addEventListener('pointerdown', () => { interactingUntil = performance.now() + 6000; });
       lane.addEventListener('wheel', () => { interactingUntil = performance.now() + 6000; }, { passive: true });
     }
+    updateWallLayout();
   }
 
   function animate(time) {
@@ -149,12 +163,12 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
         state.track.style.transform = `translateX(${state.lane.scrollLeft - state.position}px)`;
       }
     }
-    frame = visible ? requestAnimationFrame(animate) : 0;
+    frame = visible && scrolling ? requestAnimationFrame(animate) : 0;
   }
 
   const observer = new IntersectionObserver(entries => {
     visible = entries[0].isIntersecting;
-    if (visible && !frame) { previousTime = 0; frame = requestAnimationFrame(animate); }
+    if (visible && scrolling && !frame) { previousTime = 0; frame = requestAnimationFrame(animate); }
   });
   observer.observe(wall);
   viewport.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') hovered = true; });
@@ -175,8 +189,7 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
       }
     });
   }
-  let resizeTimer;
-  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => lanes.forEach(state => state.fill()), 150); });
+  window.addEventListener('resize', () => { clearTimeout(layoutTimer); layoutTimer = setTimeout(updateWallLayout, 150); });
   function updateToggle() {
     toggle.innerHTML = paused
       ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10-6.5Z"/></svg><span>播放</span>'
@@ -195,8 +208,10 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
   });
   renderWall();
   window.addEventListener('pagehide', () => {
+    clearTimeout(layoutTimer);
     cancelAnimationFrame(frame);
     frame = 0;
+    visible = false;
     observer.disconnect();
     hovered = false;
     navigationDirection = 0;

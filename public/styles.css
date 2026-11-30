@@ -232,6 +232,11 @@ main img,.wall-photo,#lightbox-image{-webkit-user-drag:none;-webkit-touch-callou
 .site-header .directory-entry{display:inline-flex;align-items:center;gap:.5rem;flex-shrink:0;min-height:44px;padding:.65rem 1rem;border:1px solid #d3dce9;border-radius:999px;background:#f3f6fb;color:#314b6b;font-size:.875rem;font-weight:600;line-height:1.2;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}.directory-entry svg{width:1.1rem;height:1.1rem;flex-shrink:0}.site-header .directory-entry:hover{background:#e8eef8;border-color:#91a9cb;color:var(--blue)}
 @media(max-width:800px){.site-header:has(.directory-entry) .wordmark{flex:1}.site-header .directory-entry{margin-left:auto}.site-header:has(.directory-entry) nav{order:1;flex-basis:100%;justify-content:flex-start}}
 
+.portfolio-header-actions { display: flex; align-items: center; gap: .65rem; flex-shrink: 0; }
+.site-header .workspace-entry { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .65rem 1rem; border: 1px solid var(--blue); border-radius: 999px; background: var(--blue); color: #fff; font-size: .875rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.workspace-entry svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+.site-header .workspace-entry:hover { background: #183bc8; border-color: #183bc8; }
+.site-header nav .mobile-directory-entry { display: none; }
 .mobile-navigation-toggle,
 .site-header nav .note-nav-icon { display: none; }
 @media (max-width: 1023px) {
@@ -254,6 +259,10 @@ main img,.wall-photo,#lightbox-image{-webkit-user-drag:none;-webkit-touch-callou
   }
   .site-header .brand-mark { display: none; }
   .site-header .header-note { display: none; }
+  .portfolio-header-actions { grid-column: 3; }
+  .portfolio-header-actions .directory-entry { display: none; }
+  .site-header .workspace-entry { padding: .55rem .6rem; gap: .35rem; border-radius: 10px; font-size: .75rem; }
+  .site-header nav .mobile-directory-entry { display: flex; border-top: 1px solid #dce3ed; border-radius: 0; }
   .site-header .directory-entry {
     grid-column: 3;
     min-height: 44px;

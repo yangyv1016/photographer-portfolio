@@ -157,7 +157,7 @@ async function route(request, clientIp) {
       const profile = { publicId: account.public_id, name: account.display_name, siteName: account.site_name, avatarUrl: account.avatar_key ? `/api/avatars/${account.public_id}` : '', coverUrl: account.cover_key ? `/api/covers/${account.public_id}` : '', bio: account.bio, introduction: account.introduction, region: account.region, showPhotoNames: account.show_photo_names === 1, notes };
       return withAccount(account, () => publicPage[2]
         ? renderAlbum(profile, { selectedSeriesId: url.searchParams.get('series') ?? '' })
-        : renderPortfolio({ ...profile, visitStatistics: true }));
+        : renderPortfolio({ ...profile, visitStatistics: true, signedIn: getSession(request) !== null }));
     }
   }
   return new Response('Not found', { status: 404 });

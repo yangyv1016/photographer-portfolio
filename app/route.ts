@@ -10,7 +10,7 @@ function escapeHtml(value: string) {
 
 export type PortfolioProfile = {
   publicId?: string; name: string; siteName: string; avatarUrl: string; coverUrl: string; bio: string;
-  introduction: string; region: string; showPhotoNames: boolean; visitStatistics?: boolean;
+  introduction: string; region: string; showPhotoNames: boolean; visitStatistics?: boolean; signedIn?: boolean;
   notes: { id: string; title: string; content: string; createdAt: string; updatedAt: string; isPinned: boolean; sortOrder: number }[];
 };
 
@@ -67,8 +67,8 @@ export async function renderPortfolio(profile?: PortfolioProfile) {
     .replace('<section class="hero"', `<section class="hero${profile ? ' profile-hero' : ''}"`)
     .replace("<!--portfolio-hero-->", hero)
     .replace("<p>场照 / 正片</p>", `<p>${gallery.series.map(series => escapeHtml(series.name)).join(" / ")}</p>`)
-    .replace("<!--series-nav-->", navigation)
-    .replace("<!--header-action-->", profile ? '<a class="directory-entry" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>浏览摄影师</a>' : '<span class="header-note">COSPLAY PHOTOGRAPHY</span>')
+    .replace("<!--series-nav-->", navigation + (profile ? '<a class="mobile-directory-entry" href="/">浏览摄影师 ↗</a>' : ''))
+    .replace("<!--header-action-->", profile ? `<div class="portfolio-header-actions"><a class="directory-entry" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>浏览摄影师</a><a class="workspace-entry" href="/login"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 9v12"/></svg>${profile.signedIn ? '进入工作台' : '登录工作台'}</a></div>` : '<span class="header-note">COSPLAY PHOTOGRAPHY</span>')
     .replace("<!--notebook-nav-->", notes.length ? '<a href="#notebook"><span class="note-nav-icon" aria-hidden="true">✎</span>便签本</a>' : "")
     .replace("<!--portfolio-sidebar-->", sidebars)
     .replace("<!--series-collections-->", gallery.error ? `<p class="gallery-empty portfolio-error">${escapeHtml(gallery.error)} <a href="/">重新加载</a></p>` : sections)

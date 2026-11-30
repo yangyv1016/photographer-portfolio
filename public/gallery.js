@@ -1,4 +1,4 @@
-import { mountPhotoWall } from './photo-wall.js?v=20261102-series-order';
+import { mountPhotoWall } from './photo-wall.js?v=20261130-sparse-wall';
 import { mountNotebook } from './notebook.js?v=20261105-note-linebreaks';
 import { setProgressiveImage } from './progressive-image.js?v=20261101-progressive';
 import { mountPhotoViewer } from './photo-viewer.js?v=20261101-album';
@@ -43,7 +43,7 @@ const navigation = document.querySelector('#portfolio-navigation');
 const navigationToggle = document.querySelector('.mobile-navigation-toggle');
 const navigationLinks = [...navigation.querySelectorAll('a[href^="#"]')];
 const mobileNavigation = matchMedia('(max-width: 1023px)');
-navigationToggle.hidden = navigationLinks.length === 0;
+navigationToggle.hidden = navigation.querySelector('a') === null;
 
 function setNavigationOpen(open) {
   navigationToggle.setAttribute('aria-expanded', String(open));

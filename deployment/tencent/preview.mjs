@@ -8,6 +8,8 @@ import { pipeline } from 'node:stream/promises';
 import { dataDirectory } from './config.mjs';
 import { storageIdentity, objectResponse } from './storage.mjs';
 
+export const previewVersion = 'webp-1280-q80-v2';
+
 const directory = resolve(dataDirectory,'previews');
 const maximumCacheBytes = 128 * 1024 ** 2;
 const maximumCacheFiles = 4096;
@@ -43,7 +45,7 @@ export async function previewResponse(key) {
   if (!ready) ready = mkdir(directory,{recursive:true,mode:0o700}).then(pruneCache);
   await ready;
   // Object keys change on replacement; each backend and storage location has its own cache scope.
-  const id = createHash('sha256').update(JSON.stringify([...storageIdentity,key,'webp-1280-q80-v2'])).digest('hex');
+  const id = createHash('sha256').update(JSON.stringify([...storageIdentity,key,previewVersion])).digest('hex');
   const filename = resolve(directory,id+'.webp');
   let bytes;
   try { bytes = await readFile(filename); }

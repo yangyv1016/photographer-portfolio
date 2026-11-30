@@ -64,7 +64,8 @@ globalThis.fetch=async(input,options)=>{
       const response=await request(path);
       assert.equal(response.status,200,path);assert.equal(response.headers.get('content-type'),type);
       assert.equal(response.headers.get('location'),null);assert.equal(response.headers.get('content-disposition'),'inline');
-      assert.equal(response.headers.get('cache-control'),'private, no-store');
+      assert.equal(response.headers.get('cache-control'),`private, max-age=${path.startsWith('/api/media/') ? 3600 : 0}, must-revalidate`);
+      assert.equal(response.headers.get('vary'),'Cookie');
       assert.deepEqual(Buffer.from(await response.arrayBuffer()),originalBytes);
     }
     for(const path of ['/api/media/yangyu/sample','/api/media/yangyu/photos/original.jpg','/api/media/no-such-account/original-jpg'])assert.equal((await request(path)).status,404,path);

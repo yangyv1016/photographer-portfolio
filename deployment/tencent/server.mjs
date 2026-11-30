@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createHash as createMediaHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { readFile, readdir } from 'node:fs/promises';
@@ -10,8 +11,8 @@ import { platformDatabase, getPublicAccount } from './platform-database.mjs';
 import { platformApi, accountUsage, backfillStorage } from './platform-api.mjs';
 import { directoryPage, workspacePage, photoWorkspace, subscriptionExpiredPage, claimDeliveryPage } from './platform-html.mjs';
 import { isSubscriptionExpired } from './subscriptions.mjs';
-import { objectResponse } from './storage.mjs';
-import { previewResponse } from './preview.mjs';
+import { storageIdentity, objectResponse } from './storage.mjs';
+import { previewResponse, previewVersion } from './preview.mjs';
 import { recordPublicVisit } from './visit-statistics.mjs';
 import { receiveAfdianWebhook, readAfdianWebhookReceipts } from './afdian-webhook.mjs';
 import { claimAfdianOrder, deliveryConfigurationStatus } from './afdian-delivery.mjs';
@@ -51,7 +52,25 @@ const contentTypes = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/cs
 async function route(request, clientIp) {
   const url = new URL(request.url);
   const path = url.pathname;
-  const imageResponse = url.searchParams.get('preview') === '1' ? previewResponse : objectResponse;
+  const imageResponse = async (key, account) => {
+    const preview = url.searchParams.get('preview') === '1';
+    const digest = createMediaHash('sha256').update(JSON.stringify([...storageIdentity,key,preview ? previewVersion : 'original'])).digest('hex');
+    const etag = `W/"${digest}"`;
+    const matches = request.headers.get('if-none-match')?.split(',').some(value => {
+      const candidate = value.trim();
+      return candidate === '*' || candidate.replace(/^W\//, '') === `"${digest}"`;
+    });
+    const response = matches ? new Response(null, { status: 304 }) : await (preview ? previewResponse : objectResponse)(key);
+    if (response.status === 200 || response.status === 304) {
+      let maxAge = path.startsWith('/api/media/') ? 3600 : 0;
+      if (account.role !== 'admin' && account.subscription_expires_at !== null) {
+        maxAge = Math.min(maxAge, Math.max(0, Math.floor((account.subscription_expires_at - Date.now()) / 1000)));
+      }
+      const headers = { 'Cache-Control': `private, max-age=${maxAge}, must-revalidate`, ETag: etag, Vary: 'Cookie' };
+      for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+    }
+    return response;
+  };
   if (path === '/healthz' && ['GET', 'HEAD'].includes(request.method)) return Response.json({ status: 'ok' });
   if (path === '/login' || path === '/admin/login') return login(request, clientIp);
   if (path === '/register') return login(request, clientIp, true);
@@ -121,7 +140,7 @@ async function route(request, clientIp) {
   if (path.startsWith('/api/avatars/') && request.method === 'GET') {
     const account = getPublicAccount(path.slice('/api/avatars/'.length));
     if (account && isSubscriptionExpired(account) && getSession(request)?.id !== account.id) return Response.json({ error: '本用户订阅已到期，请及时订阅' }, { status: 403 });
-    return account?.avatar_key ? imageResponse(account.avatar_key) : new Response('Avatar not found', { status: 404 });
+    return account?.avatar_key ? imageResponse(account.avatar_key, account) : new Response('Avatar not found', { status: 404 });
   }
   if ((path.startsWith('/api/covers/') || path.startsWith('/api/directory-covers/')) && request.method === 'GET') {
     const isDirectoryCover = path.startsWith('/api/directory-covers/');
@@ -129,7 +148,7 @@ async function route(request, clientIp) {
     const account = getPublicAccount(path.slice(prefix.length));
     if (account && isSubscriptionExpired(account) && getSession(request)?.id !== account.id) return Response.json({ error: '本用户订阅已到期，请及时订阅' }, { status: 403 });
     const key = isDirectoryCover ? account?.directory_cover_key : account?.cover_key;
-    return key ? imageResponse(key) : new Response('Cover not found', { status: 404 });
+    return key ? imageResponse(key, account) : new Response('Cover not found', { status: 404 });
   }
   if (path.startsWith('/api/media/') && request.method === 'GET') {
     const parts = path.slice('/api/media/'.length).split('/');
@@ -139,7 +158,7 @@ async function route(request, clientIp) {
     const photo = getAccountGallery(account.id,account.storage_id).sqlite.prepare('SELECT image_key AS imageKey FROM photos WHERE id=?').get(decodeURIComponent(parts.at(-1)));
     if (!photo?.imageKey) return new Response('Photo not found', { status: 404 });
     // Only registered photos can be viewed; never expose an arbitrary COS object key.
-    return imageResponse(photo.imageKey);
+    return imageResponse(photo.imageKey, account);
   }
   const handlers = routes.get(path);
   if (handlers) {
@@ -190,7 +209,9 @@ const server = createServer(async (incoming, outgoing) => {
     response.headers.set('Referrer-Policy', 'same-origin');
     response.headers.set('X-Frame-Options', 'DENY');
     if (['/admin','/dashboard','/login','/register'].some(prefix=>url.pathname.startsWith(prefix)) || url.pathname.startsWith('/api/')) {
-      response.headers.set('Cache-Control', 'private, no-store');
+      const cachedImage = request.method === 'GET' && (response.status === 200 || response.status === 304)
+        && ['/api/media/','/api/avatars/','/api/covers/','/api/directory-covers/'].some(prefix => url.pathname.startsWith(prefix));
+      if (!cachedImage) response.headers.set('Cache-Control', 'private, no-store');
       response.headers.set('X-Robots-Tag', 'noindex, nofollow');
     }
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));

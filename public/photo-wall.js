@@ -27,13 +27,16 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
   let frame = 0;
   let layoutTimer;
   let scrolling = false;
+  let touchSource = null;
 
   function updateWallLayout() {
+    const wasScrolling = scrolling;
     scrolling = lanes.length > 0 && lanes.every(state => {
       const gap = Number.parseFloat(getComputedStyle(state.group).columnGap);
       const width = state.originals.reduce((total, button) => total + button.getBoundingClientRect().width, 0) + gap * (state.originals.length - 1);
       return state.originals.length > 1 && width > state.lane.clientWidth;
     });
+    if (wasScrolling !== scrolling) touchSource = null;
     wall.classList.toggle('is-static', !scrolling);
     toggle.hidden = !scrolling;
     edges.forEach(edge => { edge.hidden = !scrolling; });
@@ -43,6 +46,12 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
       frame = 0;
     }
     for (const [row, state] of lanes.entries()) {
+      state.viewportWidth = state.lane.clientWidth;
+      if (scrolling && state.duplicate) {
+        // Existing copies share photo geometry; keep native touch scrolling uninterrupted.
+        state.width = state.group.getBoundingClientRect().width;
+        continue;
+      }
       if (state.duplicate) {
         state.duplicate.querySelectorAll('img:not(.progressive-original)').forEach(cancelProgressiveImage);
         state.duplicate.remove();
@@ -51,7 +60,6 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
       state.position = 0;
       state.lane.scrollLeft = 0;
       state.track.style.transform = '';
-      state.viewportWidth = state.lane.clientWidth;
       state.lane.setAttribute('aria-label', `照片墙第 ${row + 1} 行${scrolling ? '，可横向滚动' : ''}`);
       if (scrolling) {
         const duplicate = state.group.cloneNode(true);
@@ -136,13 +144,33 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
       });
       lanes.push(state);
       lane.addEventListener('scroll', () => {
-        if (!navigationDirection && (performance.now() < interactingUntil || hovered || paused || keyboardFocused)) {
-          state.position = lane.scrollLeft;
+        const now = performance.now();
+        if (!navigationDirection && (now < interactingUntil || hovered || paused || keyboardFocused)) {
+          // Safari can report bounce offsets outside the actual horizontal range.
+          const position = Math.max(0, Math.min(lane.scrollLeft, lane.scrollWidth - lane.clientWidth));
+          const movement = position - state.position;
+          state.position = position;
           track.style.transform = '';
+          if (scrolling && touchSource === state && now < interactingUntil) {
+            interactingUntil = now + 6000;
+            for (const other of lanes) {
+              if (other === state) continue;
+              other.position = ((other.position + movement) % other.width + other.width) % other.width;
+              other.lane.scrollLeft = other.position;
+              other.track.style.transform = `translateX(${other.lane.scrollLeft - other.position}px)`;
+            }
+          }
         }
       }, { passive: true });
-      lane.addEventListener('pointerdown', () => { interactingUntil = performance.now() + 6000; });
-      lane.addEventListener('wheel', () => { interactingUntil = performance.now() + 6000; }, { passive: true });
+      lane.addEventListener('pointerdown', event => {
+        interactingUntil = performance.now() + 6000;
+        touchSource = scrolling && event.pointerType === 'touch' ? state : null;
+        if (touchSource) {
+          state.position = Math.max(0, Math.min(lane.scrollLeft, lane.scrollWidth - lane.clientWidth));
+          track.style.transform = '';
+        }
+      });
+      lane.addEventListener('wheel', () => { touchSource = null; interactingUntil = performance.now() + 6000; }, { passive: true });
     }
     updateWallLayout();
   }
@@ -179,6 +207,7 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
     edge.addEventListener('pointerleave', () => { navigationDirection = 0; });
     edge.addEventListener('pointercancel', () => { navigationDirection = 0; });
     edge.addEventListener('click', () => {
+      touchSource = null;
       interactingUntil = performance.now() + 1500;
       for (const state of lanes) {
         const width = state.width;
@@ -215,6 +244,7 @@ export function mountPhotoWall(wall, photos, openPhoto, { showPhotoNames = false
     observer.disconnect();
     hovered = false;
     navigationDirection = 0;
+    touchSource = null;
   });
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;

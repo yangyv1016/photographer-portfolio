@@ -1,4 +1,4 @@
-import { mountPhotoWall } from './photo-wall.js?v=20261130-sparse-wall';
+import { mountPhotoWall } from './photo-wall.js?v=20261130-linked-touch';
 import { mountNotebook } from './notebook.js?v=20261105-note-linebreaks';
 import { setProgressiveImage } from './progressive-image.js?v=20261101-progressive';
 import { mountPhotoViewer } from './photo-viewer.js?v=20261101-album';
